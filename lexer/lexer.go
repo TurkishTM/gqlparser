@@ -202,6 +202,9 @@ func (s *Lexer) readComment() (Token, error) {
 
 		// SourceCharacter but not LineTerminator
 		if r > 0x001f || r == '\t' {
+			if r == utf8.RuneError && w == 1 {
+				return s.invalidUTF8In("Comment", s.Input[s.end])
+			}
 			s.end += w
 			s.endRunes++
 		} else {
@@ -541,7 +544,15 @@ func (s *Lexer) readBlockString() (Token, error) {
 // 2.10.4), so bytes such as the CESU-8 encoding of a surrogate are rejected
 // rather than copied into the value or replaced with U+FFFD.
 func (s *Lexer) invalidUTF8(b byte) (Token, *gqlerror.Error) {
-	return s.makeError(`Invalid character within String: "\x%02x".`, b)
+	return s.invalidUTF8In("String", b)
+}
+
+// invalidUTF8In reports the byte b at the cursor, which does not begin a valid
+// UTF-8 sequence, and names the token that holds it. A comment holds Unicode
+// scalar values only (spec 2.1), so the same rejection applies there as in a
+// string.
+func (s *Lexer) invalidUTF8In(where string, b byte) (Token, *gqlerror.Error) {
+	return s.makeError(`Invalid character within %s: "\x%02x".`, where, b)
 }
 
 func unhex(b string) (v rune, ok bool) {
